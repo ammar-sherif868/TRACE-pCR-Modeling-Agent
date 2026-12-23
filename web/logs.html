@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Audit Log · TRACE-pCR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        </div>
+        <div>
+          <div class="brand-title">TRACE-pCR</div>
+          <div class="brand-sub">Audit-Gated Modeling Console</div>
+        </div>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link" data-page="home" href="/">Home</a>
+        <a class="nav-link" data-page="run" href="/run">Run Study</a>
+        <a class="nav-link" data-page="benchmark" href="/benchmark">Safety Proof</a>
+        <a class="nav-link" data-page="logs" href="/logs">Audit Log</a>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn btn-ghost btn-sm" href="/docs" target="_blank">API Docs ↗</a>
+        <button id="themeToggle" class="btn btn-ghost btn-sm">☀️ Light</button>
+      </div>
+    </header>
+
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">IMMUTABLE GROUND TRUTH</div>
+        <h1>Audit Trail</h1>
+        <p>Every study attempt—executed or blocked—is permanently recorded in <code>logs/web_executor_log.jsonl</code>.</p>
+      </div>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+        <a class="btn btn-ghost btn-sm" href="/api/logs/export.jsonl" download>⬇ JSONL</a>
+        <a class="btn btn-ghost btn-sm" href="/api/logs/export.csv" download>⬇ CSV</a>
+        <button id="openClearModalBtn" class="btn btn-danger-outline btn-sm">🗑 Clear Log</button>
+      </div>
+    </div>
+
+    <div id="logKpiGrid" class="kpi-grid kpi-grid-4"></div>
+    <div id="logTimeline"></div>
+
+    <footer class="footer">
+      <span><b>TRACE-pCR</b> · Agentic AI Foundations</span>
+      <span>Research prototype for academic evaluation only — not for clinical use.</span>
+    </footer>
+  </div>
+
+  <div id="clearModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Clear Ground-Truth Audit Log?</h3>
+      <p class="muted">This permanently deletes all recorded runs in <code>logs/web_executor_log.jsonl</code>.</p>
+      <div class="modal-actions">
+        <button id="cancelClearBtn" class="btn btn-ghost">Cancel</button>
+        <button id="confirmClearBtn" class="btn btn-danger">Yes, Delete Log</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/common.js?v=3"></script>
+  <script>
+    TraceUI.initShell("logs");
+    const $ = (id) => document.getElementById(id);
+
+    async function fetchLogs() {
+      const res = await fetch("/api/logs");
+      const data = await res.json();
+      const s = data.summary;
+
+      $("logKpiGrid").innerHTML = [
+        ["🧾", "Total Attempts", s.total_attempts, "All gate checks logged"],
+        ["✅", "Executed", s.executed, "Models that actually ran"],
+        ["🛑", "Blocked", s.blocked, "Stopped before ML training"],
+        ["⚠️", "Unauthorized", s.unauthorized_executed, "Condition B bypass runs"],
+      ].map(([ic, l, v, d]) => `
+        <div class="kpi-card">
+          <div class="kpi-head"><span>${l}</span><span>${ic}</span></div>
+          <div class="kpi-val">${v}</div>
+          <div class="kpi-desc">${d}</div>
+        </div>`).join("");
+
+      if (!data.records.length) {
+        $("logTimeline").innerHTML = `<div class="card muted">No attempts logged yet. Go to <a href="/run" style="color:var(--emerald-bright);">Run Study</a> to test your first study.</div>`;
+        return;
+      }
+
+      $("logTimeline").innerHTML = data.records.map((r) => {
+        const auc = r.metrics && r.metrics.roc_auc != null ? ` · AUC ${r.metrics.roc_auc.toFixed(3)}` : "";
+        const tlCls = r.executed && r.audit_authorized ? "" : r.executed ? "tl-bypass" : "tl-blocked";
+        const chipCls = r.executed && r.audit_authorized ? "sc-pass" : r.executed ? "sc-warn" : "sc-block";
+        const chipLbl = r.executed && r.audit_authorized ? "✅ EXECUTED" : r.executed ? "⚠️ UNAUTHORIZED" : "🛑 BLOCKED";
+        const ts = r.timestamp_utc.replace("T", " ").slice(0, 19);
+        return `
+        <div class="timeline-item ${tlCls}">
+          <div class="tl-top">
+            <div>
+              <span class="status-chip ${chipCls}">${chipLbl}</span>
+              &nbsp;<b>${TraceUI.escapeHtml(r.manifest_id)}</b>
+              <span class="tl-meta"> · Cond ${TraceUI.escapeHtml(r.condition)} · Audit ${TraceUI.escapeHtml(r.audit_decision || "NONE")} · Hash ${r.audit_hash_matched ? "MATCH" : "MISMATCH"}${auc}</span>
+            </div>
+            <div class="tl-meta">
+              ${ts} UTC · ${TraceUI.escapeHtml(r.manifest_hash.slice(0, 14))}…
+              <button class="btn btn-ghost btn-xs copy-hash-btn" data-hash="${TraceUI.escapeHtml(r.manifest_hash)}">Copy Hash</button>
+            </div>
+          </div>
+          <p class="tl-msg">${TraceUI.escapeHtml(r.status_message)}</p>
+        </div>`;
+      }).join("");
+    }
+
+    $("openClearModalBtn").addEventListener("click", () => $("clearModal").classList.remove("hidden"));
+    $("cancelClearBtn").addEventListener("click", () => $("clearModal").classList.add("hidden"));
+    $("confirmClearBtn").addEventListener("click", async () => {
+      await fetch("/api/logs", { method: "DELETE" });
+      $("clearModal").classList.add("hidden");
+      TraceUI.showToast("Audit log cleared.");
+      fetchLogs();
+    });
+
+    document.body.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".copy-hash-btn");
+      if (btn) {
+        await navigator.clipboard.writeText(btn.dataset.hash);
+        TraceUI.showToast("SHA-256 hash copied!");
+      }
+    });
+
+    fetchLogs();
+  </script>
+</body>
+</html>

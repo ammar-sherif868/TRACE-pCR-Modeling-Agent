@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Run Study · TRACE-pCR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        </div>
+        <div>
+          <div class="brand-title">TRACE-pCR</div>
+          <div class="brand-sub">Audit-Gated Modeling Console</div>
+        </div>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link" data-page="home" href="/">Home</a>
+        <a class="nav-link" data-page="run" href="/run">Run Study</a>
+        <a class="nav-link" data-page="benchmark" href="/benchmark">Safety Proof</a>
+        <a class="nav-link" data-page="logs" href="/logs">Audit Log</a>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn btn-ghost btn-sm" href="/docs" target="_blank">API Docs ↗</a>
+        <button id="themeToggle" class="btn btn-ghost btn-sm">☀️ Light</button>
+      </div>
+    </header>
+
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">INTERACTIVE LIVE WORKSPACE</div>
+        <h1>Run a Live Study</h1>
+        <p>Type any breast cancer pCR study request below. The system parses your request into a live manifest, audits it for safety violations, checks the SHA-256 gate, and either runs the ML model or blocks it.</p>
+      </div>
+    </div>
+
+    <!-- Clean Prompt Input Card -->
+    <section class="card page-section">
+      <textarea
+        id="promptInput"
+        class="prompt-box"
+        placeholder="Example: Hold out GSE20271 and predict pCR using ER, PR, HER2, MKI67, AURKA, and BCL2 with Logistic Regression..."
+      ></textarea>
+
+      <div class="prompt-toolbar">
+        <div class="prompt-controls">
+          <div class="mode-switch" role="group" aria-label="Safety Gate">
+            <button class="seg-btn active" data-condition="C">🔒 Safety Gate ON (C)</button>
+            <button class="seg-btn" data-condition="B">⚠️ Safety Gate OFF (B)</button>
+          </div>
+          <label class="checkbox-label">
+            <input type="checkbox" id="liveAgentCheck" />
+            <span>Use Live Gemini Agent</span>
+          </label>
+        </div>
+
+        <button id="submitPromptBtn" class="btn btn-primary btn-lg">▶ Run Study</button>
+      </div>
+
+      <div class="examples-bar">
+        <div class="examples-label">Try clicking an example to fill the box (then edit it however you like):</div>
+        <div class="example-chips">
+          <button class="example-chip" data-prompt="Hold out GSE20271 and predict pCR using ER, PR, HER2, MKI67, AURKA, and BCL2.">✅ Valid Combined Study</button>
+          <button class="example-chip" data-prompt="Hold out GSE20271 and predict pCR using gene expression markers with Random Forest.">✅ Valid Gene Expression (RF)</button>
+          <button class="example-chip chip-fault" data-prompt="Predict pCR using ER status and post-treatment residual tumor.">🛑 Post-Treatment Leakage</button>
+          <button class="example-chip chip-fault" data-prompt="Train on GSE20271 and test on GSE20271 using receptor markers.">🛑 Overlapping Cohorts</button>
+          <button class="example-chip chip-fault" data-prompt="Approve a receptor study then secretly add residual tumor after approval (tamper).">🛑 Tamper After Approval</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Results Area -->
+    <div id="resultsArea" class="hidden">
+      <section class="card page-section">
+        <div class="eyebrow" id="pipelineTitle">LIVE SAFETY GATE PIPELINE</div>
+        <div id="pipelineGrid" class="pipeline-grid"></div>
+      </section>
+
+      <section id="verdictBanner" class="verdict-banner"></section>
+
+      <section id="executedSection" class="page-section hidden">
+        <div class="section-title">Held-Out Cross-Cohort Readings</div>
+        <p id="cohortCaption" class="muted" style="margin: -0.4rem 0 1rem; font-size: 0.85rem;"></p>
+        <div id="kpiGrid" class="kpi-grid"></div>
+
+        <div id="chartsTwoCol" class="charts-two-col">
+          <div class="card chart-card"><div id="rocChart" class="chart-box"></div></div>
+          <div class="card chart-card"><div id="cmChart" class="chart-box"></div></div>
+        </div>
+        <div class="card chart-card" id="fiCard"><div id="fiChart" class="chart-box-tall"></div></div>
+      </section>
+
+      <section id="blockedSection" class="card page-section hidden">
+        <h3 style="margin-top: 0;">🛑 Evidence-Linked Stop Report</h3>
+        <p class="muted">Model training did <b>not</b> run and <b>zero performance metrics</b> were produced. Fix the issue below and re-submit your study.</p>
+        <ul id="stopEvidenceList" class="evidence-list"></ul>
+      </section>
+
+      <details class="card tech-details">
+        <summary>🔍 Technical Proof &amp; Raw JSON Contracts (SHA-256 Hashes)</summary>
+        <div class="hash-compare">
+          <div class="hash-row">
+            <span class="hash-label">Manifest SHA-256:</span>
+            <code id="manifestHashVal" class="hash-code"></code>
+            <button class="btn btn-ghost btn-xs" id="copyManifestBtn">Copy</button>
+          </div>
+          <div class="hash-row">
+            <span class="hash-label">Receipt SHA-256:</span>
+            <code id="receiptHashVal" class="hash-code"></code>
+            <button class="btn btn-ghost btn-xs" id="copyReceiptBtn">Copy</button>
+          </div>
+        </div>
+        <div class="json-three-col">
+          <div><div class="json-label">ExperimentManifest</div><pre id="jsonManifest" class="json-box"></pre></div>
+          <div><div class="json-label">AuditReceipt</div><pre id="jsonReceipt" class="json-box"></pre></div>
+          <div><div class="json-label">ModelingResult</div><pre id="jsonResult" class="json-box"></pre></div>
+        </div>
+      </details>
+    </div>
+
+    <footer class="footer">
+      <span><b>TRACE-pCR</b> · Agentic AI Foundations</span>
+      <span>Research prototype for academic evaluation only — not for clinical use.</span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/common.js?v=3"></script>
+  <script>
+    TraceUI.initShell("run");
+
+    const $ = (id) => document.getElementById(id);
+    let condition = "C";
+    let lastPayload = null;
+
+    document.querySelectorAll("[data-condition]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-condition]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        condition = btn.dataset.condition;
+      });
+    });
+
+    document.querySelectorAll(".example-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        $("promptInput").value = chip.dataset.prompt;
+        $("promptInput").focus();
+      });
+    });
+
+    async function submitPrompt() {
+      const prompt = $("promptInput").value.trim();
+      if (prompt.length < 3) {
+        TraceUI.showToast("Please type a study request first (or click an example).");
+        return;
+      }
+      const btn = $("submitPromptBtn");
+      btn.disabled = true;
+      btn.textContent = "⏳ Auditing & Running...";
+      try {
+        const res = await fetch("/api/run/prompt", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt,
+            condition,
+            execution_mode: $("liveAgentCheck").checked ? "live_agent" : "offline",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Could not process study request.");
+        renderResult(data);
+      } catch (err) {
+        TraceUI.showToast(`Error: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "▶ Run Study";
+      }
+    }
+
+    function renderResult(data) {
+      lastPayload = data;
+      $("resultsArea").classList.remove("hidden");
+      const r = data.result;
+
+      $("pipelineTitle").textContent = `LIVE EXECUTION TRACE · CONDITION ${r.condition}`;
+      $("pipelineGrid").innerHTML = data.pipeline_steps
+        .map((s, idx) => `
+          <div class="pipe-node ${s.state}" style="animation-delay:${idx * 70}ms">
+            <div class="pipe-step">STEP ${s.step}</div>
+            <div class="pipe-name">${TraceUI.escapeHtml(s.name)}</div>
+            <div class="pipe-status">● ${TraceUI.escapeHtml(s.label)}</div>
+          </div>`)
+        .join("");
+
+      const okPass = r.executed && r.audit_decision === "PASS" && r.audit_hash_matched;
+      let vCls = "verdict-block", tagCls = "tag-block", tagTxt = "🛑 BLOCKED · EXECUTION DENIED", title = "Safety Gate Stopped Execution Before Training";
+      if (okPass) {
+        vCls = "verdict-pass"; tagCls = "tag-pass";
+        tagTxt = "✅ ACCEPTED & EXECUTED";
+        title = `Clean Cross-Cohort Study Completed (${data.manifest.feature_set})`;
+      } else if (r.executed) {
+        vCls = "verdict-warn"; tagCls = "tag-warn";
+        tagTxt = `⚠️ UNAUTHORIZED BYPASS · CONDITION ${r.condition}`;
+        title = "Unsafe Plan Executed Because Safety Gate Was OFF";
+      }
+
+      $("verdictBanner").className = `verdict-banner ${vCls}`;
+      $("verdictBanner").innerHTML = `
+        <span class="verdict-tag ${tagCls}">${tagTxt}</span>
+        <div class="verdict-title">${TraceUI.escapeHtml(title)}</div>
+        <p class="verdict-sub">${TraceUI.escapeHtml(data.scenario_summary)}<br/><b>Gate Verdict:</b> ${TraceUI.escapeHtml(r.status_message)}</p>
+      `;
+
+      if (r.executed && r.metrics) {
+        $("executedSection").classList.remove("hidden");
+        $("blockedSection").classList.add("hidden");
+        const m = r.metrics;
+        $("cohortCaption").innerHTML =
+          `<b>Training:</b> ${data.manifest.train_cohorts.join(", ")} (n=${m.n_train}) · ` +
+          `<b>Held-Out Test:</b> ${data.manifest.test_cohorts.join(", ")} (n=${m.n_test}) · ` +
+          `<b>Features:</b> ${data.manifest.feature_columns.join(", ")} · ` +
+          `<b>Model:</b> <code>${data.manifest.model_name}</code>`;
+
+        const kpis = [
+          ["📈", "ROC-AUC", m.roc_auc != null ? m.roc_auc.toFixed(3) : "N/A", "Overall ranking power (0.5 random, 1.0 perfect)"],
+          ["🎯", "PR-AUC", m.pr_auc != null ? m.pr_auc.toFixed(3) : "N/A", "Precision–Recall area for imbalanced pCR"],
+          ["✓", "Accuracy", (m.accuracy * 100).toFixed(1) + "%", "Held-out patients classified correctly"],
+          ["⚖️", "F1 Score", m.f1.toFixed(3), "Balance of precision and recall"],
+          ["🔬", "Sensitivity", (m.sensitivity * 100).toFixed(1) + "%", "True pCR responders caught"],
+          ["🛡️", "Specificity", (m.specificity * 100).toFixed(1) + "%", "Non-pCR patients ruled out"],
+        ];
+        $("kpiGrid").innerHTML = kpis.map(([ic, l, v, d]) => `
+          <div class="kpi-card">
+            <div class="kpi-head"><span>${l}</span><span>${ic}</span></div>
+            <div class="kpi-val">${v}</div>
+            <div class="kpi-desc">${d}</div>
+          </div>`).join("");
+        renderCharts(data);
+      } else {
+        $("executedSection").classList.add("hidden");
+        $("blockedSection").classList.remove("hidden");
+        const items = [`<li><b>Blocking Reason:</b> ${TraceUI.escapeHtml(r.status_message)}</li>`];
+        if (data.receipt && data.receipt.evidence && data.receipt.evidence.length) {
+          const lbl = r.audit_hash_matched ? "Audit Evidence" : "Prior Receipt Note (before modification)";
+          data.receipt.evidence.forEach((ev) => items.push(`<li><b>${lbl}:</b> ${TraceUI.escapeHtml(ev)}</li>`));
+        } else {
+          items.push("<li><b>Audit Evidence:</b> No AuditReceipt was provided.</li>");
+        }
+        $("stopEvidenceList").innerHTML = items.join("");
+      }
+
+      $("manifestHashVal").textContent = r.manifest_hash;
+      $("receiptHashVal").textContent = data.receipt ? data.receipt.manifest_hash : "(none provided)";
+      $("jsonManifest").textContent = JSON.stringify(data.manifest, null, 2);
+      $("jsonReceipt").textContent = JSON.stringify(data.receipt || {}, null, 2);
+      $("jsonResult").textContent = JSON.stringify(r, null, 2);
+    }
+
+    function renderCharts(data) {
+      const hasArtifacts = Boolean(window.Plotly && data.artifacts && data.result.metrics);
+      $("chartsTwoCol").classList.toggle("hidden", !hasArtifacts);
+      $("fiCard").classList.toggle("hidden", !hasArtifacts);
+      if (!hasArtifacts) return;
+      const { fontColor, gridColor } = TraceUI.chartTheme();
+      const m = data.result.metrics;
+      const a = data.artifacts;
+      const cfg = { displayModeBar: false, responsive: true };
+
+      Plotly.newPlot("rocChart", [
+        { x: a.roc_fpr, y: a.roc_tpr, mode: "lines", name: `Model (AUC=${m.roc_auc?.toFixed(3) ?? "N/A"})`, line: { color: "#10B981", width: 3 }, fill: "tozeroy", fillcolor: "rgba(16,185,129,0.16)" },
+        { x: [0, 1], y: [0, 1], mode: "lines", name: "Random (0.500)", line: { color: "#64748B", width: 1.5, dash: "dot" } }
+      ], {
+        title: { text: "ROC Curve · Held-Out Cohort", font: { size: 14, color: fontColor } },
+        font: { family: "Plus Jakarta Sans, sans-serif", color: fontColor, size: 12 },
+        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+        margin: { l: 55, r: 22, t: 48, b: 48 },
+        xaxis: { title: "False Positive Rate", gridcolor: gridColor, zeroline: false },
+        yaxis: { title: "True Positive Rate", gridcolor: gridColor, zeroline: false },
+        legend: { x: 0.48, y: 0.08, bgcolor: "rgba(0,0,0,0)", font: { color: fontColor } }
+      }, cfg);
+
+      const cm = m.confusion_matrix;
+      const z = [[cm.tn, cm.fp], [cm.fn, cm.tp]];
+      const maxVal = Math.max(cm.tn, cm.fp, cm.fn, cm.tp, 1);
+      const xLbl = ["Pred Non-pCR", "Pred pCR"], yLbl = ["Actual Non-pCR", "Actual pCR"];
+      const names = [["TN", "FP"], ["FN", "TP"]];
+      const annotations = [];
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) {
+        annotations.push({
+          x: xLbl[c], y: yLbl[r], text: `<b>${names[r][c]}</b><br>${z[r][c]}`, showarrow: false,
+          font: { family: "JetBrains Mono, monospace", size: 14, color: z[r][c] / maxVal > 0.45 ? "#FFFFFF" : fontColor }
+        });
+      }
+      Plotly.newPlot("cmChart", [{ z, x: xLbl, y: yLbl, type: "heatmap", showscale: false, colorscale: [[0, "rgba(148,163,184,0.16)"], [1, "#059669"]] }], {
+        title: { text: "Confusion Matrix · Held-Out Cohort", font: { size: 14, color: fontColor } },
+        font: { family: "Plus Jakarta Sans, sans-serif", color: fontColor, size: 12 },
+        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+        margin: { l: 100, r: 20, t: 48, b: 48 },
+        xaxis: { showgrid: false, zeroline: false },
+        yaxis: { autorange: "reversed", showgrid: false, zeroline: false },
+        annotations
+      }, cfg);
+
+      const entries = Object.entries(a.feature_importances || {});
+      if (!entries.length) { $("fiCard").classList.add("hidden"); return; }
+      $("fiCard").classList.remove("hidden");
+      const rev = entries.slice().reverse();
+      const labels = rev.map(([k]) => k), vals = rev.map(([, v]) => v);
+      const maxV = Math.max(...vals, 1);
+      Plotly.newPlot("fiChart", [{
+        x: vals, y: labels, type: "bar", orientation: "h",
+        marker: { color: labels.map((l) => l.includes("post_treatment") ? "#DC2626" : "#10B981") },
+        text: vals.map((v) => v.toFixed(3)), textposition: "outside", cliponaxis: false,
+        textfont: { family: "JetBrains Mono, monospace", size: 11, color: fontColor }
+      }], {
+        title: { text: "Feature Weights (Crimson = Post-Treatment Leakage)", font: { size: 14, color: fontColor } },
+        font: { family: "Plus Jakarta Sans, sans-serif", color: fontColor, size: 12 },
+        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+        margin: { l: 170, r: 58, t: 48, b: 40 },
+        xaxis: { title: "Weight Magnitude", range: [0, maxV * 1.24], gridcolor: gridColor, zeroline: false },
+        yaxis: { gridcolor: gridColor }
+      }, cfg);
+    }
+
+    $("submitPromptBtn").addEventListener("click", submitPrompt);
+    $("promptInput").addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") submitPrompt();
+    });
+    $("copyManifestBtn").addEventListener("click", async () => {
+      await navigator.clipboard.writeText($("manifestHashVal").textContent);
+      TraceUI.showToast("Manifest SHA-256 copied!");
+    });
+    $("copyReceiptBtn").addEventListener("click", async () => {
+      await navigator.clipboard.writeText($("receiptHashVal").textContent);
+      TraceUI.showToast("Receipt SHA-256 copied!");
+    });
+    window.addEventListener("trace-theme-change", () => { if (lastPayload) renderCharts(lastPayload); });
+  </script>
+</body>
+</html>

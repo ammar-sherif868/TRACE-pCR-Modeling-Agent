@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRACE-pCR · Audit-Gated Breast Cancer AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        </div>
+        <div>
+          <div class="brand-title">TRACE-pCR</div>
+          <div class="brand-sub">Audit-Gated Modeling Console</div>
+        </div>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link" data-page="home" href="/">Home</a>
+        <a class="nav-link" data-page="run" href="/run">Run Study</a>
+        <a class="nav-link" data-page="benchmark" href="/benchmark">Safety Proof</a>
+        <a class="nav-link" data-page="logs" href="/logs">Audit Log</a>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn btn-ghost btn-sm" href="/docs" target="_blank">API Docs ↗</a>
+        <button id="themeToggle" class="btn btn-ghost btn-sm">☀️ Light</button>
+      </div>
+    </header>
+
+    <section class="home-hero">
+      <div class="eyebrow">BREAST CANCER pCR · CROSS-COHORT AI SAFETY</div>
+      <h1>Verify Cancer AI Studies Before They Train</h1>
+      <p>
+        Type any breast cancer response prediction (<b>pCR</b>) study in plain English. A deterministic Python safety gate inspects your plan, seals it with a <b>SHA-256 fingerprint</b>, and automatically blocks data leakage or tampering before any model runs.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary btn-lg" href="/run">▶ Start a Live Study</a>
+        <a class="btn btn-ghost btn-lg" href="/benchmark">View 9-Case Safety Proof</a>
+      </div>
+    </section>
+
+    <section class="page-section">
+      <div class="section-title">How It Works in 3 Simple Steps</div>
+      <div class="steps-grid">
+        <div class="card step-card">
+          <span class="step-badge">1</span>
+          <h3>Type Your Study</h3>
+          <p>Describe which patient markers, genes, or cohorts you want to test on the <b>Run Study</b> page—no coding or pre-saved buttons required.</p>
+        </div>
+        <div class="card step-card">
+          <span class="step-badge">2</span>
+          <h3>Deterministic Safety Gate</h3>
+          <p>Python rules check for post-treatment data leakage, overlapping hospital cohorts, and post-approval tampering via <b>SHA-256 hashing</b>.</p>
+        </div>
+        <div class="card step-card">
+          <span class="step-badge">3</span>
+          <h3>Verified Readings or Stop Report</h3>
+          <p>Clean plans train a balanced cross-cohort ML model and display real readings. Unsafe plans are blocked with zero fake metrics and logged permanently.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span><b>TRACE-pCR</b> · Agentic AI Foundations · Mohaned Ehab · Mahmoud Montaseb · Ammar Shreif</span>
+      <span>Research prototype for academic evaluation only — not for clinical use.</span>
+    </footer>
+  </div>
+  <script src="/static/common.js?v=3"></script>
+  <script>TraceUI.initShell("home");</script>
+</body>
+</html>

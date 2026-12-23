@@ -1,0 +1,21 @@
+# Core Modeling & Validation
+pydantic>=2.7.0
+numpy>=1.26.0
+pandas>=2.2.0
+scikit-learn>=1.5.0
+
+# FastAPI Backend & ASGI Server (Hugging Face Docker Spaces)
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+
+# OpenAI Agents SDK + Local Read-Only STDIO MCP Server
+openai-agents>=0.0.15
+mcp>=1.0.0
+python-dotenv>=1.0.1
+
+# Optional Streamlit Alternative Dashboard
+streamlit==1.57.0
+plotly>=5.22.0
+
+# Optional GPU-accelerated model (Colab Pro)
+# xgboost>=2.1.0

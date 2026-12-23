@@ -1,0 +1,33 @@
+# Environment & Secrets (NEVER upload)
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Local Databases, Datasets & Runtime Logs
+data/
+logs/
+executor_log.csv
+*.db
+*.sqlite
+*.sqlite3
+
+# Course Reference Labs (not part of project repo)
+The Labs/
+Diaa alawady/
+
+# Local Personal Study / Presentation Exports
+STUDENT_STUDY_GUIDE.md
+STUDENT_STUDY_GUIDE.pdf
+*.pptx
+TRACE-pCR_Phase1_Clean*.pdf
+
+# Python & OS Caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+.DS_Store
+Thumbs.db

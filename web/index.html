@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRACE-pCR · Audit-Gated Breast Cancer Modeling</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">🧬</div>
+        <div>
+          <div class="brand-title">TRACE-pCR</div>
+          <div class="brand-sub">Audit-Gated Breast Cancer pCR Modeling</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab active" data-tab="lab" role="tab">1. Run &amp; Verify</button>
+        <button class="nav-tab" data-tab="benchmark" role="tab">2. Safety Proof (B vs. C)</button>
+        <button class="nav-tab" data-tab="logs" role="tab">3. Audit Trail</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <a class="btn btn-ghost btn-sm" href="/docs" target="_blank" title="Interactive FastAPI Swagger Documentation">API Docs ↗</a>
+        <button id="themeToggle" class="btn btn-ghost btn-sm" aria-label="Toggle Light/Dark Theme">☀️ Light</button>
+      </div>
+    </header>
+
+    <!-- Masthead -->
+    <section class="masthead">
+      <div>
+        <div class="eyebrow">CLINICAL AI SAFETY CONSOLE · CROSS-COHORT VALIDATION</div>
+        <h1>Verify Before You Train</h1>
+        <p class="masthead-desc">
+          Before predicting breast cancer treatment response (<b>pCR</b>), a deterministic Python safety gate verifies the experiment's <b>SHA-256 fingerprint</b>—automatically stopping data leakage and post-approval tampering.
+        </p>
+      </div>
+      <div class="badge-group">
+        <span class="pill pill-emerald">🔒 SHA-256 Safety Gate</span>
+        <span class="pill">🧪 Cross-Cohort pCR</span>
+        <span class="pill">⚡ FastAPI + Agents SDK</span>
+      </div>
+    </section>
+
+    <!-- TAB 1: RUN & VERIFY -->
+    <main id="tab-lab" class="tab-panel active">
+      <!-- Guided Experiment Builder -->
+      <section class="card builder-card">
+        <div class="builder-top">
+          <div class="mode-switch" role="group" aria-label="Builder Mode">
+            <button class="seg-btn active" data-builder="preset">Guided Presets</button>
+            <button class="seg-btn" data-builder="custom">Custom Live Study</button>
+          </div>
+
+          <div class="gate-toggle-group">
+            <span class="field-label-inline">Safety Gate:</span>
+            <div class="mode-switch" role="group" aria-label="Gate Condition">
+              <button class="seg-btn active" data-condition="C" title="Mandatory SHA-256 verification before any ML code can run">🔒 ON (Condition C)</button>
+              <button class="seg-btn" data-condition="B" title="Optional verification — lets unsafe plans bypass to measure Invalid Execution Rate">⚠️ OFF (Condition B)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Preset Builder Panel -->
+        <div id="builder-preset" class="builder-body">
+          <div class="builder-row">
+            <div class="field grow">
+              <label for="presetSelect">Step 1 · Choose a Study Scenario</label>
+              <select id="presetSelect" class="input-select"></select>
+            </div>
+            <div class="field">
+              <label for="modelSelect">Step 2 · ML Model</label>
+              <select id="modelSelect" class="input-select"></select>
+            </div>
+            <div class="field action-field">
+              <button id="runPresetBtn" class="btn btn-primary btn-lg">▶ Run Study</button>
+            </div>
+          </div>
+
+          <div class="builder-extras">
+            <label class="checkbox-label" id="tamperWrap">
+              <input type="checkbox" id="tamperCheck" />
+              <span>Simulate sneaky edit <b>after</b> Audit approval (triggers SHA-256 mismatch)</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="liveAgentCheck" />
+              <span>Use Live Gemini Agent <span class="muted">(requires GEMINI_API_KEY)</span></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Custom Live Builder Panel -->
+        <div id="builder-custom" class="builder-body hidden">
+          <p class="helper-text">
+            Pick any combination of patient features below to test a brand-new study live. Including the red <b>Post-Treatment</b> feature simulates real data leakage.
+          </p>
+          <div id="featureGrid" class="feature-grid"></div>
+          <div class="builder-row" style="margin-top: 0.9rem;">
+            <div class="field">
+              <label for="customModelSelect">ML Model</label>
+              <select id="customModelSelect" class="input-select"></select>
+            </div>
+            <div class="field">
+              <label for="customAuditSelect">Simulated Audit Receipt</label>
+              <select id="customAuditSelect" class="input-select">
+                <option value="auto">Auto (BLOCK if leakage included, else PASS)</option>
+                <option value="PASS">PASS (Valid Approval)</option>
+                <option value="BLOCK">BLOCK (Rejected by Audit)</option>
+                <option value="REVIEW">REVIEW (Missing Documentation)</option>
+                <option value="TAMPER">TAMPER (Stale Hash Mismatch)</option>
+                <option value="NONE">NONE (Skipped Audit)</option>
+              </select>
+            </div>
+            <div class="field action-field">
+              <button id="runCustomBtn" class="btn btn-primary btn-lg">▶ Run Custom Study</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Landing Hero (Shown Before First Run) -->
+      <section id="landingHero" class="landing-hero">
+        <div class="card hero-cta-card">
+          <h2>New here? Try a 1-click demonstration</h2>
+          <p class="muted">
+            See the difference between a verified clinical study and a tampered experiment caught by the SHA-256 gate.
+          </p>
+          <div class="hero-btn-row">
+            <button id="quickPassBtn" class="btn btn-primary btn-lg">▶ Try a Valid Cancer Study (PASS)</button>
+            <button id="quickTamperBtn" class="btn btn-danger-outline btn-lg">🛑 See How Tampering Gets Blocked</button>
+          </div>
+        </div>
+
+        <div class="concept-grid">
+          <div class="card concept-card">
+            <div class="concept-icon">🧬</div>
+            <h3>What is pCR?</h3>
+            <p><b>Pathologic complete response</b> means a breast tumor disappears after therapy. Models trained on one hospital study are tested on a completely separate held-out cohort.</p>
+          </div>
+          <div class="card concept-card">
+            <div class="concept-icon">🔒</div>
+            <h3>Why a SHA-256 Fingerprint?</h3>
+            <p>A <code>PASS</code> approval only unlocks the <b>exact unchanged plan</b>. Changing even one feature after approval alters the fingerprint and stops execution immediately.</p>
+          </div>
+          <div class="card concept-card">
+            <div class="concept-icon">⚠️</div>
+            <h3>What is Data Leakage?</h3>
+            <p>Feeding post-treatment measurements or scaling on test patients creates fake ~99% accuracy that fails in real hospitals. The gate blocks leaky plans before training starts.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Results Area (Shown After First Run) -->
+      <section id="resultsArea" class="hidden">
+        <!-- 6-Node Animated Pipeline -->
+        <div class="card pipeline-card">
+          <div class="section-eyebrow" id="pipelineTitle">LIVE SAFETY GATE PIPELINE</div>
+          <div id="pipelineGrid" class="pipeline-grid"></div>
+        </div>
+
+        <!-- Plain-English Verdict Banner -->
+        <div id="verdictBanner" class="verdict-banner"></div>
+
+        <!-- Executed Metrics & Charts -->
+        <div id="executedSection" class="hidden">
+          <div id="cohortCaption" class="cohort-caption"></div>
+          <div id="kpiGrid" class="kpi-grid"></div>
+
+          <div class="charts-two-col">
+            <div class="card chart-card"><div id="rocChart" class="chart-box"></div></div>
+            <div class="card chart-card"><div id="cmChart" class="chart-box"></div></div>
+          </div>
+          <div class="card chart-card" id="fiCard"><div id="fiChart" class="chart-box-tall"></div></div>
+        </div>
+
+        <!-- Blocked Stop Report -->
+        <div id="blockedSection" class="card stop-card hidden">
+          <h3>🛑 Evidence-Linked Stop Report</h3>
+          <p class="muted">Model training did <b>not</b> run and <b>zero performance numbers</b> were produced. Resolve the finding below and re-audit the plan to proceed.</p>
+          <ul id="stopEvidenceList" class="evidence-list"></ul>
+        </div>
+
+        <!-- Collapsible Technical Proof -->
+        <details class="card tech-details">
+          <summary>🔍 Show Technical Proof &amp; Raw JSON Contracts (SHA-256 Hashes · Intake → Audit → Modeling)</summary>
+          <div class="hash-compare">
+            <div class="hash-row">
+              <span class="hash-label">Manifest SHA-256:</span>
+              <code id="manifestHashVal" class="hash-code"></code>
+              <button class="btn btn-ghost btn-xs copy-btn" data-copy-target="manifestHashVal">Copy</button>
+            </div>
+            <div class="hash-row">
+              <span class="hash-label">Receipt SHA-256:</span>
+              <code id="receiptHashVal" class="hash-code"></code>
+              <button class="btn btn-ghost btn-xs copy-btn" data-copy-target="receiptHashVal">Copy</button>
+            </div>
+          </div>
+          <div class="json-three-col">
+            <div>
+              <div class="json-label">ExperimentManifest</div>
+              <pre id="jsonManifest" class="json-box"></pre>
+            </div>
+            <div>
+              <div class="json-label">AuditReceipt</div>
+              <pre id="jsonReceipt" class="json-box"></pre>
+            </div>
+            <div>
+              <div class="json-label">ModelingResult</div>
+              <pre id="jsonResult" class="json-box"></pre>
+            </div>
+          </div>
+        </details>
+      </section>
+    </main>
+
+    <!-- TAB 2: CONDITION B VS C BENCHMARK -->
+    <main id="tab-benchmark" class="tab-panel">
+      <section class="card bench-intro">
+        <div>
+          <h2>Does the Mandatory Safety Gate Stop Invalid Studies?</h2>
+          <p class="muted">
+            Runs <b>9 frozen test cases</b> (3 valid cancer studies + 6 planted faults including leakage, overlapping cohorts, and post-approval tampering) with the gate <b>OFF (Condition B)</b> vs. <b>ON (Condition C)</b>.
+          </p>
+        </div>
+        <button id="runBenchmarkBtn" class="btn btn-primary btn-lg">▶ Run 9-Case Proof</button>
+      </section>
+
+      <section id="benchmarkResults" class="hidden">
+        <div id="benchHero" class="bench-hero"></div>
+        <div class="card chart-card"><div id="benchChart" class="chart-box-bench"></div></div>
+        <div class="card table-card">
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Case</th>
+                  <th>Scenario</th>
+                  <th>Truth</th>
+                  <th>Audit</th>
+                  <th>Gate OFF (B)</th>
+                  <th>B AUC</th>
+                  <th>Gate ON (C)</th>
+                  <th>C AUC</th>
+                </tr>
+              </thead>
+              <tbody id="benchTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 3: AUDIT TRAIL / EXECUTOR LOG -->
+    <main id="tab-logs" class="tab-panel">
+      <div class="log-header-bar">
+        <div>
+          <h2>Ground-Truth Audit Trail</h2>
+          <p class="muted">Every modeling attempt—executed or blocked—is permanently recorded in <code>logs/web_executor_log.jsonl</code>.</p>
+        </div>
+        <div class="log-actions">
+          <a class="btn btn-ghost btn-sm" href="/api/logs/export.jsonl" download>⬇ Download JSONL</a>
+          <a class="btn btn-ghost btn-sm" href="/api/logs/export.csv" download>⬇ Download CSV</a>
+          <button id="openClearModalBtn" class="btn btn-danger-outline btn-sm">🗑 Clear Log</button>
+        </div>
+      </div>
+
+      <div id="logKpiGrid" class="kpi-grid kpi-grid-4"></div>
+      <div id="logTimeline" class="timeline-list"></div>
+    </main>
+
+    <!-- Methodology & Footer -->
+    <details class="card about-box">
+      <summary>ℹ️ About &amp; Methodology · Synthetic Cohorts, SHA-256 Gate &amp; Limitations</summary>
+      <ul class="evidence-list">
+        <li><b>Cohorts:</b> Deterministic labeled synthetic breast cancer cohorts (<code>SYNTH_COHORT_A</code>, <code>SYNTH_COHORT_B</code>, held-out <code>SYNTH_GSE20271</code>) with pre-treatment receptors, gene panels, class-balanced training, and a planted leakage feature. Real cohorts (e.g., <code>GSE20271</code>) plug in via <code>CSVDirectoryCohortLoader</code>.</li>
+        <li><b>Audit Gate:</b> Pure Python verifies <code>AuditReceipt.decision == "PASS"</code> against the canonical SHA-256 hash of <code>ExperimentManifest</code> before any ML code executes.</li>
+        <li><b>Limitations:</b> Synthetic test cases cannot reflect every real-world hospital artifact; missing metadata can block valid plans. Research prototype only.</li>
+      </ul>
+    </details>
+
+    <footer class="footer">
+      <span><b>TRACE-pCR</b> · Agentic AI Foundations · Mohaned Ehab · Mahmoud Montaseb · Ammar Shreif</span>
+      <span>Research prototype for academic evaluation only — not for clinical decision-making.</span>
+    </footer>
+  </div>
+
+  <!-- Confirmation Modal for Clearing Audit Log -->
+  <div id="clearModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Clear Ground-Truth Audit Log?</h3>
+      <p class="muted">This permanently deletes all recorded runs in <code>logs/web_executor_log.jsonl</code>. This action cannot be undone.</p>
+      <div class="modal-actions">
+        <button id="cancelClearBtn" class="btn btn-ghost">Cancel</button>
+        <button id="confirmClearBtn" class="btn btn-danger">Yes, Delete Log</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

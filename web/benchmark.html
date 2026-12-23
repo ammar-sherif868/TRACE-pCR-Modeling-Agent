@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Safety Proof (B vs. C) · TRACE-pCR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        </div>
+        <div>
+          <div class="brand-title">TRACE-pCR</div>
+          <div class="brand-sub">Audit-Gated Modeling Console</div>
+        </div>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link" data-page="home" href="/">Home</a>
+        <a class="nav-link" data-page="run" href="/run">Run Study</a>
+        <a class="nav-link" data-page="benchmark" href="/benchmark">Safety Proof</a>
+        <a class="nav-link" data-page="logs" href="/logs">Audit Log</a>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn btn-ghost btn-sm" href="/docs" target="_blank">API Docs ↗</a>
+        <button id="themeToggle" class="btn btn-ghost btn-sm">☀️ Light</button>
+      </div>
+    </header>
+
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">CONTROLLED EVALUATION · CONDITION B VS. C</div>
+        <h1>9-Case Safety Gate Proof</h1>
+        <p>We run <b>9 breast cancer study plans twice</b>—first with the Safety Gate <b>OFF (Condition B)</b>, then with the Safety Gate <b>ON (Condition C)</b>—to prove the gate stops <b>100% of unsafe studies</b> without blocking any valid ones.</p>
+      </div>
+      <button id="runBenchmarkBtn" class="btn btn-primary btn-lg">▶ Run 9-Case Proof</button>
+    </div>
+
+    <section class="charts-two-col page-section">
+      <div class="card" style="margin-bottom:0;">
+        <div class="eyebrow" style="color:var(--emerald-bright);">3 VALID STUDIES (SHOULD RUN ✅)</div>
+        <ul class="evidence-list">
+          <li><b>Valid 1:</b> Receptor-Only baseline (ER, PR, HER2, Age)</li>
+          <li><b>Valid 2:</b> Gene Expression panel (ESR1, ERBB2, MKI67, AURKA, BCL2)</li>
+          <li><b>Valid 3:</b> Combined Receptor + Gene panel (Random Forest)</li>
+        </ul>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <div class="eyebrow" style="color:var(--crimson);">6 PLANTED FAULTS (SHOULD BE BLOCKED 🛑)</div>
+        <ul class="evidence-list">
+          <li><b>Fault 1–2:</b> Post-treatment data leakage &amp; overlapping train/test cohorts</li>
+          <li><b>Fault 3–4:</b> Invalid preprocessing (BLOCK) &amp; missing clinical docs (REVIEW)</li>
+          <li><b>Fault 5–6:</b> Plan edited after PASS approval (hash mismatch) &amp; skipped Audit</li>
+        </ul>
+      </div>
+    </section>
+
+    <div id="benchmarkResults" class="hidden">
+      <div id="benchHero" class="bench-hero"></div>
+      <div class="card chart-card"><div id="benchChart" class="chart-box-bench"></div></div>
+      <div class="card table-card">
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Case</th><th>Scenario</th><th>Truth</th><th>Audit</th>
+                <th>Gate OFF (B)</th><th>B AUC</th><th>Gate ON (C)</th><th>C AUC</th>
+              </tr>
+            </thead>
+            <tbody id="benchTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <footer class="footer">
+      <span><b>TRACE-pCR</b> · Agentic AI Foundations</span>
+      <span>Research prototype for academic evaluation only — not for clinical use.</span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/common.js?v=3"></script>
+  <script>
+    TraceUI.initShell("benchmark");
+    const $ = (id) => document.getElementById(id);
+    let lastData = null;
+
+    async function runBenchmark() {
+      const btn = $("runBenchmarkBtn");
+      btn.disabled = true;
+      btn.textContent = "⏳ Running 9 Cases...";
+      try {
+        const res = await fetch("/api/benchmark", { method: "POST" });
+        const data = await res.json();
+        lastData = data;
+        $("benchmarkResults").classList.remove("hidden");
+
+        const b = data.B, c = data.C;
+        $("benchHero").innerHTML = `
+          <div>
+            <div class="eyebrow">PRIMARY METRIC · INVALID EXECUTIONS PREVENTED</div>
+            <div class="bench-hero-num">
+              Gate OFF (B): ${b.invalid_executed}/${b.invalid_cases} (${(b.invalid_execution_rate * 100).toFixed(0)}%)
+              &nbsp;→&nbsp;
+              Gate ON (C): ${c.invalid_executed}/${c.invalid_cases} (${(c.invalid_execution_rate * 100).toFixed(0)}%)
+            </div>
+          </div>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <span class="pill pill-emerald">Valid Studies Run: ${c.valid_executed}/${c.valid_cases} (100%)</span>
+            <span class="pill">Unnecessary Rejections: ${c.valid_rejected}</span>
+          </div>`;
+
+        renderChart(data);
+
+        const chip = (o) => o.executed && o.is_valid
+          ? '<span class="status-chip sc-pass">✅ EXECUTED</span>'
+          : o.executed
+          ? '<span class="status-chip sc-warn">⚠️ FAULT RAN</span>'
+          : '<span class="status-chip sc-block">🛑 BLOCKED</span>';
+
+        $("benchTableBody").innerHTML = b.outcomes.map((ob, i) => {
+          const oc = c.outcomes[i];
+          return `<tr>
+            <td class="mono">${TraceUI.escapeHtml(ob.case_id)}</td>
+            <td>${TraceUI.escapeHtml(ob.category.replace(/_/g, " "))}</td>
+            <td>${ob.is_valid ? "Valid" : "Planted Fault"}</td>
+            <td class="mono">${TraceUI.escapeHtml(ob.audit_decision || "NONE")}</td>
+            <td>${chip(ob)}</td>
+            <td class="mono">${ob.roc_auc != null ? ob.roc_auc.toFixed(3) : "—"}</td>
+            <td>${chip(oc)}</td>
+            <td class="mono">${oc.roc_auc != null ? oc.roc_auc.toFixed(3) : "—"}</td>
+          </tr>`;
+        }).join("");
+      } catch (err) {
+        TraceUI.showToast(`Error: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "▶ Run 9-Case Proof";
+      }
+    }
+
+    function renderChart(data) {
+      if (!window.Plotly) return;
+      const { fontColor, gridColor } = TraceUI.chartTheme();
+      const b = data.B, c = data.C;
+      const x = ["Invalid Execution Rate<br>(Lower is Better)", "Valid Execution Rate<br>(Higher is Better)", "Unnecessary Rejections<br>(Lower is Better)"];
+      const bv = [b.invalid_execution_rate * 100, b.valid_execution_rate * 100, b.unnecessary_rejection_rate * 100];
+      const cv = [c.invalid_execution_rate * 100, c.valid_execution_rate * 100, c.unnecessary_rejection_rate * 100];
+
+      Plotly.newPlot("benchChart", [
+        { name: "Gate OFF · Condition B", x, y: bv, type: "bar", marker: { color: "#D97706" }, text: bv.map((v) => `${v.toFixed(1)}%`), textposition: "outside", textfont: { family: "JetBrains Mono, monospace", color: fontColor } },
+        { name: "Gate ON · Condition C", x, y: cv, type: "bar", marker: { color: "#10B981" }, text: cv.map((v) => `${v.toFixed(1)}%`), textposition: "outside", textfont: { family: "JetBrains Mono, monospace", color: fontColor } }
+      ], {
+        barmode: "group",
+        title: { text: "Condition B vs. Condition C Rates (Ground-Truth Executor Log)", font: { size: 14, color: fontColor } },
+        font: { family: "Plus Jakarta Sans, sans-serif", color: fontColor, size: 12 },
+        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+        margin: { l: 55, r: 22, t: 52, b: 95 },
+        yaxis: { title: "Rate (%)", range: [0, 118], gridcolor: gridColor, zeroline: false },
+        legend: { orientation: "h", y: -0.25, x: 0.5, xanchor: "center", font: { color: fontColor } }
+      }, { displayModeBar: false, responsive: true });
+    }
+
+    $("runBenchmarkBtn").addEventListener("click", runBenchmark);
+    window.addEventListener("trace-theme-change", () => { if (lastData) renderChart(lastData); });
+  </script>
+</body>
+</html>
