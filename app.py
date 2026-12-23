@@ -15,6 +15,7 @@ Run with:
 from __future__ import annotations
 
 import html
+import os
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,13 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="collapsed",
 )
+
+# Bridge Streamlit Cloud Secrets into environment variables for Live Gemini Agent
+try:
+    if "GEMINI_API_KEY" in st.secrets and not os.getenv("GEMINI_API_KEY"):
+        os.environ["GEMINI_API_KEY"] = str(st.secrets["GEMINI_API_KEY"])
+except Exception:
+    pass
 
 UI_LOG_PATH = Path("logs/ui_executor_log.jsonl")
 
@@ -1174,7 +1182,7 @@ def execute_experiment_with_status(
             st.write("3. Halted before ML training — no test data touched.")
 
         try:
-            if execution_mode == "Live OpenAI Agent":
+            if execution_mode == "Live Gemini Agent":
                 result = run_modeling_agent_sync(
                     manifest,
                     receipt,
@@ -1182,8 +1190,14 @@ def execute_experiment_with_status(
                     condition=condition,
                     data_loader=loader,
                     log_path=UI_LOG_PATH,
+                    use_mcp=True,
                 )
-                artifacts = None
+                if result.executed:
+                    from trace_pcr_modeling.pipeline import execute_modeling_pipeline
+
+                    _, artifacts = execute_modeling_pipeline(manifest, loader)
+                else:
+                    artifacts = None
             else:
                 result, artifacts = run_experiment_with_artifacts(
                     manifest,
@@ -1209,7 +1223,7 @@ def execute_experiment_with_status(
             status.update(label="Execution error.", state="error", expanded=True)
             st.error(
                 f"**Could not complete run:** {exc}\n\n"
-                "Tip: For *Live OpenAI Agent* mode, install `openai-agents` and set `OPENAI_API_KEY`. "
+                "Tip: For *Live Gemini Agent* mode, add `GEMINI_API_KEY` to `.env` or Streamlit Cloud Secrets. "
                 "For *Local CSV Directory*, verify the cohort folder path."
             )
 
@@ -1299,7 +1313,7 @@ def render_experiment_builder() -> dict[str, Any]:
         with r2_c2:
             execution_mode = st.segmented_control(
                 "Execution Mode",
-                options=["Offline Gate + ML", "Live OpenAI Agent"],
+                options=["Offline Gate + ML", "Live Gemini Agent"],
                 default="Offline Gate + ML",
                 width="stretch",
                 help="Offline runs the exact Python gate + ML pipeline locally with zero API key.",
@@ -1317,9 +1331,9 @@ def render_experiment_builder() -> dict[str, Any]:
             with a1:
                 model_label = st.selectbox("Classifier", options=list(MODEL_LABELS.keys()), index=0)
                 model_name = MODEL_LABELS[model_label]
-                openai_model = "gpt-4.1-mini"
-                if execution_mode == "Live OpenAI Agent":
-                    openai_model = st.text_input("OpenAI Model", value="gpt-4.1-mini")
+                openai_model = "gemini-flash-lite-latest"
+                if execution_mode == "Live Gemini Agent":
+                    openai_model = st.text_input("Gemini Model", value="gemini-flash-lite-latest")
             with a2:
                 preprocessing = st.multiselect(
                     "Preprocessing (Fit Strictly on Train)",
