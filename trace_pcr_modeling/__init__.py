@@ -10,6 +10,7 @@ from .agent import (
 from .data_loader import (
     CohortDataLoader,
     CSVDirectoryCohortLoader,
+    RealGEOClinicalLoader,
     SyntheticCohortLoader,
 )
 from .executor_log import ExecutorLogger
@@ -48,6 +49,7 @@ __all__ = [
     "MODELING_AGENT_INSTRUCTIONS",
     "ModelingResult",
     "PipelineArtifacts",
+    "RealGEOClinicalLoader",
     "SyntheticCohortLoader",
     "build_modeling_tools",
     "create_modeling_agent",

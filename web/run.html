@@ -56,6 +56,10 @@
             <button class="seg-btn active" data-condition="C">🔒 Safety Gate ON (C)</button>
             <button class="seg-btn" data-condition="B">⚠️ Safety Gate OFF (B)</button>
           </div>
+          <div class="mode-switch" role="group" aria-label="Dataset Source">
+            <button class="seg-btn active" data-dataset="synthetic">🧬 Synthetic Panel (500)</button>
+            <button class="seg-btn" data-dataset="real_geo">🏥 Real GEO Clinical (782)</button>
+          </div>
           <label class="checkbox-label">
             <input type="checkbox" id="liveAgentCheck" />
             <span>Use Live Gemini Agent</span>
@@ -68,8 +72,9 @@
       <div class="examples-bar">
         <div class="examples-label">Try clicking an example to fill the box (then edit it however you like):</div>
         <div class="example-chips">
-          <button class="example-chip" data-prompt="Hold out GSE20271 and predict pCR using ER, PR, HER2, MKI67, AURKA, and BCL2.">✅ Valid Combined Study</button>
-          <button class="example-chip" data-prompt="Hold out GSE20271 and predict pCR using gene expression markers with Random Forest.">✅ Valid Gene Expression (RF)</button>
+          <button class="example-chip" data-dataset-pick="synthetic" data-prompt="Hold out GSE20271 and predict pCR using ER, PR, HER2, MKI67, AURKA, and BCL2.">✅ Valid Combined Study</button>
+          <button class="example-chip" data-dataset-pick="real_geo" data-prompt="Hold out GSE20271 and predict pCR on real GEO clinical cohorts using ER, PR, and HER2 receptors.">🏥 Real GEO Clinical (782 pts)</button>
+          <button class="example-chip" data-dataset-pick="synthetic" data-prompt="Hold out GSE20271 and predict pCR using gene expression markers with Random Forest.">✅ Valid Gene Expression (RF)</button>
           <button class="example-chip chip-fault" data-prompt="Predict pCR using ER status and post-treatment residual tumor.">🛑 Post-Treatment Leakage</button>
           <button class="example-chip chip-fault" data-prompt="Train on GSE20271 and test on GSE20271 using receptor markers.">🛑 Overlapping Cohorts</button>
           <button class="example-chip chip-fault" data-prompt="Approve a receptor study then secretly add residual tumor after approval (tamper).">🛑 Tamper After Approval</button>
@@ -85,6 +90,11 @@
       </section>
 
       <section id="verdictBanner" class="verdict-banner"></section>
+
+      <div class="page-section" style="display:flex; justify-content:flex-end; gap:0.6rem; flex-wrap:wrap; margin-top:-0.5rem;">
+        <button id="downloadJsonReportBtn" class="btn btn-ghost btn-sm">⬇ Download Study Report (JSON)</button>
+        <button id="printReportBtn" class="btn btn-ghost btn-sm">🖨️ Print / Save PDF</button>
+      </div>
 
       <section id="executedSection" class="page-section hidden">
         <div class="section-title">Held-Out Cross-Cohort Readings</div>
@@ -139,7 +149,15 @@
 
     const $ = (id) => document.getElementById(id);
     let condition = "C";
+    let datasetSource = "synthetic";
     let lastPayload = null;
+
+    function setDatasetSource(src) {
+      datasetSource = src;
+      document.querySelectorAll("[data-dataset]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.dataset === src);
+      });
+    }
 
     document.querySelectorAll("[data-condition]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -149,8 +167,13 @@
       });
     });
 
+    document.querySelectorAll("[data-dataset]").forEach((btn) => {
+      btn.addEventListener("click", () => setDatasetSource(btn.dataset.dataset));
+    });
+
     document.querySelectorAll(".example-chip").forEach((chip) => {
       chip.addEventListener("click", () => {
+        if (chip.dataset.datasetPick) setDatasetSource(chip.dataset.datasetPick);
         $("promptInput").value = chip.dataset.prompt;
         $("promptInput").focus();
       });
@@ -172,6 +195,7 @@
           body: JSON.stringify({
             prompt,
             condition,
+            dataset_source: datasetSource,
             execution_mode: $("liveAgentCheck").checked ? "live_agent" : "offline",
           }),
         });
@@ -191,7 +215,8 @@
       $("resultsArea").classList.remove("hidden");
       const r = data.result;
 
-      $("pipelineTitle").textContent = `LIVE EXECUTION TRACE · CONDITION ${r.condition}`;
+      const dsLabel = data.dataset_source === "real_geo" ? "REAL GEO CLINICAL (782 PATIENTS)" : "SYNTHETIC FULL PANEL (500 PATIENTS)";
+      $("pipelineTitle").textContent = `LIVE EXECUTION TRACE · CONDITION ${r.condition} · ${dsLabel}`;
       $("pipelineGrid").innerHTML = data.pipeline_steps
         .map((s, idx) => `
           <div class="pipe-node ${s.state}" style="animation-delay:${idx * 70}ms">
@@ -343,6 +368,29 @@
       await navigator.clipboard.writeText($("receiptHashVal").textContent);
       TraceUI.showToast("Receipt SHA-256 copied!");
     });
+    $("downloadJsonReportBtn").addEventListener("click", () => {
+      if (!lastPayload) return;
+      const report = {
+        generated_at_utc: new Date().toISOString(),
+        dataset_source: lastPayload.dataset_source || datasetSource,
+        scenario_title: lastPayload.scenario_title,
+        scenario_summary: lastPayload.scenario_summary,
+        manifest: lastPayload.manifest,
+        audit_receipt: lastPayload.receipt,
+        modeling_result: lastPayload.result,
+      };
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `trace_pcr_report_${lastPayload.manifest?.manifest_id || "study"}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      TraceUI.showToast("Study report downloaded (JSON)!");
+    });
+    $("printReportBtn").addEventListener("click", () => window.print());
     window.addEventListener("trace-theme-change", () => { if (lastPayload) renderCharts(lastPayload); });
   </script>
 </body>

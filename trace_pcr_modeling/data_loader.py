@@ -46,6 +46,63 @@ class CSVDirectoryCohortLoader:
         )
 
 
+class RealGEOClinicalLoader:
+    """Loads the bundled 4-cohort public NCBI GEO breast cancer clinical table.
+
+    Contains 782 real patients across four published neoadjuvant cohorts:
+    - GSE41998 (n=238), GSE20194 (n=261), GSE32646 (n=115) -> training
+    - GSE20271 (n=168) -> held-out external validation cohort
+
+    Clinical receptor features available: `er_status`, `pr_status`, `her2_status`.
+    """
+
+    DEFAULT_CSV_PATH: Path = (
+        Path(__file__).resolve().parent / "datasets" / "geo_clinical_samples.csv"
+    )
+    AVAILABLE_COHORTS: tuple[str, ...] = (
+        "GSE41998",
+        "GSE20194",
+        "GSE32646",
+        "GSE20271",
+    )
+
+    def __init__(self, csv_path: str | Path | None = None) -> None:
+        self.csv_path = Path(csv_path) if csv_path is not None else self.DEFAULT_CSV_PATH
+
+    def load_cohort(self, cohort_id: str) -> pd.DataFrame:
+        if not self.csv_path.exists():
+            raise FileNotFoundError(
+                f"Real GEO clinical dataset not found at '{self.csv_path}'."
+            )
+        df = pd.read_csv(self.csv_path)
+        sub = df[df["gse"] == cohort_id].copy()
+        if sub.empty:
+            available = sorted(df["gse"].dropna().unique().tolist())
+            raise KeyError(
+                f"Unknown GEO cohort '{cohort_id}'. Available cohorts: {available}"
+            )
+
+        y = sub["pCR"].astype(int).to_numpy()
+        rng = np.random.default_rng(abs(hash(cohort_id)) % (2**32))
+        # Simulated post-treatment leakage column ONLY used if Condition B bypasses the gate
+        simulated_leakage = (1 - y) * rng.uniform(1.0, 5.0, size=len(sub))
+
+        return pd.DataFrame(
+            {
+                "sample_id": sub["sample_id"].astype(str).to_numpy(),
+                "patient_id": sub["patient_id"].astype(str).to_numpy(),
+                "cohort_id": sub["gse"].astype(str).to_numpy(),
+                "platform": sub["platform"].astype(str).to_numpy(),
+                "treatment": sub["treatment"].astype(str).to_numpy(),
+                "er_status": pd.to_numeric(sub["ER"], errors="coerce").to_numpy(),
+                "pr_status": pd.to_numeric(sub["PR"], errors="coerce").to_numpy(),
+                "her2_status": pd.to_numeric(sub["HER2"], errors="coerce").to_numpy(),
+                "post_treatment_residual_tumor": simulated_leakage,
+                "pcr_raw": sub["pCR"].astype(int).astype(str).to_numpy(),
+            }
+        )
+
+
 class SyntheticCohortLoader:
     """Deterministic synthetic breast cancer cohort generator.
 

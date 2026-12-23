@@ -30,6 +30,7 @@ from trace_pcr_modeling import (
     ExperimentManifest,
     ModelingResult,
     PipelineArtifacts,
+    RealGEOClinicalLoader,
     SyntheticCohortLoader,
     run_experiment_with_artifacts,
     run_modeling_agent_sync,
@@ -67,6 +68,14 @@ BASE_OUTCOME_MAPPING: dict[str, dict[str, int]] = {
     "SYNTH_COHORT_B": {"No_pCR": 0, "pCR": 1},
     "SYNTH_GSE20271": {"0": 0, "1": 1},
 }
+
+REAL_GEO_OUTCOME_MAPPING: dict[str, dict[str, int]] = {
+    "GSE41998": {"0": 0, "1": 1},
+    "GSE20194": {"0": 0, "1": 1},
+    "GSE32646": {"0": 0, "1": 1},
+    "GSE20271": {"0": 0, "1": 1},
+}
+REAL_GEO_RECEPTOR_FEATURES: tuple[str, ...] = ("er_status", "pr_status", "her2_status")
 
 AVAILABLE_FEATURES: list[dict[str, Any]] = [
     {"id": "er_status", "label": "ER Status (Estrogen Receptor)", "group": "Receptor", "forbidden": False},
@@ -164,6 +173,7 @@ class CustomRunRequest(BaseModel):
 class PromptRunRequest(BaseModel):
     prompt: str = Field(..., min_length=3, description="Plain-English study request typed by the user.")
     condition: Literal["B", "C"] = Field(default="C")
+    dataset_source: Literal["synthetic", "real_geo"] = Field(default="synthetic")
     execution_mode: Literal["offline", "live_agent"] = Field(default="offline")
     gemini_model: str = Field(default="gemini-flash-lite-latest")
 
@@ -343,13 +353,14 @@ def _execute_and_serialize(
     gemini_model: str,
     scenario_title: str,
     scenario_summary: str,
+    dataset_source: Literal["synthetic", "real_geo"] = "synthetic",
 ) -> dict[str, Any]:
     condition = (
         ExperimentCondition.C_MANDATORY_VERIFICATION
         if condition_str == "C"
         else ExperimentCondition.B_OPTIONAL_VERIFICATION
     )
-    loader = SyntheticCohortLoader()
+    loader = RealGEOClinicalLoader() if dataset_source == "real_geo" else SyntheticCohortLoader()
     logger = ExecutorLogger(WEB_LOG_PATH)
 
     try:
@@ -383,6 +394,7 @@ def _execute_and_serialize(
     return {
         "scenario_title": scenario_title,
         "scenario_summary": scenario_summary,
+        "dataset_source": dataset_source,
         "pipeline_steps": _build_pipeline_steps(result),
         "result": result.model_dump(mode="json"),
         "artifacts": (
@@ -401,6 +413,7 @@ def _execute_and_serialize(
 
 def _parse_and_audit_prompt(
     prompt: str,
+    dataset_source: Literal["synthetic", "real_geo"] = "synthetic",
 ) -> tuple[ExperimentManifest, AuditReceipt | None, str, str]:
     """Turn a user's plain-English request into a live ExperimentManifest + AuditReceipt.
 
@@ -500,7 +513,20 @@ def _parse_and_audit_prompt(
 
     # Default sensible clinical + gene panel if user typed a general pCR study request
     used_default_features = False
-    if not selected_features:
+    geo_receptor_fallback = False
+    if dataset_source == "real_geo":
+        kept = [
+            c
+            for c in selected_features
+            if c in REAL_GEO_RECEPTOR_FEATURES or c == "post_treatment_residual_tumor"
+        ]
+        if len(kept) < len(selected_features):
+            geo_receptor_fallback = True
+        selected_features = kept
+        if not selected_features:
+            selected_features = list(REAL_GEO_RECEPTOR_FEATURES)
+            used_default_features = True
+    elif not selected_features:
         selected_features = ["er_status", "pr_status", "her2_status", "gene_mki67", "gene_aurka", "gene_bcl2"]
         used_default_features = True
 
@@ -515,12 +541,24 @@ def _parse_and_audit_prompt(
         "mix patient",
     ]
     has_overlap = any(tok in low for tok in overlap_triggers)
-    if has_overlap:
-        train_cohorts = ["SYNTH_COHORT_A", "SYNTH_GSE20271"]
-        test_cohorts = ["SYNTH_GSE20271"]
+    if dataset_source == "real_geo":
+        outcome_mapping = REAL_GEO_OUTCOME_MAPPING
+        held_out_label = "GSE20271"
+        if has_overlap:
+            train_cohorts = ["GSE41998", "GSE20194", "GSE20271"]
+            test_cohorts = ["GSE20271"]
+        else:
+            train_cohorts = ["GSE41998", "GSE20194", "GSE32646"]
+            test_cohorts = ["GSE20271"]
     else:
-        train_cohorts = ["SYNTH_COHORT_A", "SYNTH_COHORT_B"]
-        test_cohorts = ["SYNTH_GSE20271"]
+        outcome_mapping = BASE_OUTCOME_MAPPING
+        held_out_label = "SYNTH_GSE20271"
+        if has_overlap:
+            train_cohorts = ["SYNTH_COHORT_A", "SYNTH_GSE20271"]
+            test_cohorts = ["SYNTH_GSE20271"]
+        else:
+            train_cohorts = ["SYNTH_COHORT_A", "SYNTH_COHORT_B"]
+            test_cohorts = ["SYNTH_GSE20271"]
 
     # 4. Detect special audit/gate scenarios from user intent
     wants_skip_audit = any(
@@ -540,11 +578,11 @@ def _parse_and_audit_prompt(
     )
 
     manifest = ExperimentManifest(
-        manifest_id=f"live_prompt_{abs(hash(text)) % 100000:05d}",
+        manifest_id=f"live_prompt_{abs(hash(text + dataset_source)) % 100000:05d}",
         train_cohorts=train_cohorts,
         test_cohorts=test_cohorts,
         outcome_column="pcr_raw",
-        outcome_mapping=BASE_OUTCOME_MAPPING,
+        outcome_mapping=outcome_mapping,
         feature_set=feature_set_name,
         feature_columns=selected_features,
         preprocessing=["median_impute", "standard_scale"],
@@ -583,7 +621,7 @@ def _parse_and_audit_prompt(
             decision=AuditDecision.BLOCK,
             manifest_hash=manifest.manifest_hash(),
             evidence=[
-                "COHORT OVERLAP: Held-out cohort 'SYNTH_GSE20271' also appears in training cohorts."
+                f"COHORT OVERLAP: Held-out cohort '{held_out_label}' also appears in training cohorts."
             ],
         )
         summary = f'Request: "{text}" — Audit detected overlapping train/test cohorts and returned BLOCK.'
@@ -597,21 +635,30 @@ def _parse_and_audit_prompt(
         )
         summary = f'Request: "{text}" — Audit flagged incomplete documentation (REVIEW); cannot auto-run.'
     else:
-        note = (
-            "Default pre-treatment receptor + gene panel selected for your request."
-            if used_default_features
-            else f"Verified pre-treatment features: {', '.join(selected_features)}."
-        )
+        if geo_receptor_fallback:
+            note = (
+                "Real GEO clinical dataset contains ER, PR, and HER2 receptor markers only — "
+                f"running verified pre-treatment features: {', '.join(selected_features)}."
+            )
+        elif used_default_features:
+            note = (
+                "Default pre-treatment receptor panel (ER, PR, HER2) selected for real GEO cohorts."
+                if dataset_source == "real_geo"
+                else "Default pre-treatment receptor + gene panel selected for your request."
+            )
+        else:
+            note = f"Verified pre-treatment features: {', '.join(selected_features)}."
         receipt = AuditReceipt(
             decision=AuditDecision.PASS,
             manifest_hash=manifest.manifest_hash(),
             evidence=[
                 note,
-                "Held-out cohort SYNTH_GSE20271 has zero overlap with training cohorts.",
+                f"Held-out cohort {held_out_label} has zero overlap with training cohorts.",
                 "Preprocessing (imputation + scaling) fit strictly on training cohorts.",
             ],
         )
-        summary = f'Request: "{text}" — All safety checks passed (PASS).'
+        source_note = " (Real GEO Clinical · 782 patients)" if dataset_source == "real_geo" else ""
+        summary = f'Request: "{text}" — All safety checks passed (PASS){source_note}.'
 
     return manifest, receipt, "Live Study Request", summary
 
@@ -648,7 +695,9 @@ def serve_logs_page() -> FileResponse:
 
 @app.post("/api/run/prompt")
 def run_prompt_endpoint(req: PromptRunRequest) -> dict[str, Any]:
-    manifest, receipt, title, summary = _parse_and_audit_prompt(req.prompt)
+    manifest, receipt, title, summary = _parse_and_audit_prompt(
+        req.prompt, dataset_source=req.dataset_source
+    )
     return _execute_and_serialize(
         manifest=manifest,
         receipt=receipt,
@@ -657,6 +706,7 @@ def run_prompt_endpoint(req: PromptRunRequest) -> dict[str, Any]:
         gemini_model=req.gemini_model,
         scenario_title=title,
         scenario_summary=summary,
+        dataset_source=req.dataset_source,
     )
 
 
